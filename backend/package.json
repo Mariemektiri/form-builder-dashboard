@@ -4,8 +4,9 @@
   "main": "server.js",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js"
+    "test": "node --test",
+    "start": "node server.js",
+    "dev": "node --watch server.js"
   },
   "keywords": [],
   "author": "",
@@ -21,5 +22,6 @@
     "mysql2": "^3.14.3",
     "nodemailer": "^7.0.5",
     "pdfkit": "^0.17.1"
-  }
+  },
+  "private": true
 }

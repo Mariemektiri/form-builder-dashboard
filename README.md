@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Form Builder Dashboard
 
-## Getting Started
+Application web de création de formulaires dynamiques avec tableau de bord multi-rôles, réalisée en équipe dans le cadre d'un projet académique.
 
-First, run the development server:
+Un super-administrateur construit des formulaires par glisser-déposer (sections, champs, options, logique conditionnelle), les utilisateurs les remplissent, et les réponses sont consultables et exportables en PDF.
+
+## Fonctionnalités
+
+- Éditeur de formulaires (sections, champs, options, champs conditionnels) avec glisser-déposer
+- Authentification en deux étapes : mot de passe puis code OTP envoyé par e-mail, session JWT
+- Gestion des utilisateurs et des rôles (super-admin, etc.)
+- Gestion des clients et des réponses aux formulaires
+- Génération de rapports PDF
+- Personnalisation (logo, paramètres) et formulaire de support par e-mail
+- Assistant de première configuration (création du super-admin)
+
+## Stack technique
+
+| Couche | Technologies |
+|---|---|
+| Frontend | Next.js, React, TypeScript, Tailwind CSS, @hello-pangea/dnd, jsPDF |
+| Backend | Node.js, Express 5, JWT, bcrypt, Multer, Nodemailer, PDFKit |
+| Base de données | MySQL 8 (10 tables, schéma dans `backend/database/schema.sql`) |
+| DevOps | Docker, Docker Compose, GitHub Actions |
+
+## Démarrage rapide (Docker)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp backend/.env.example backend/.env   # puis renseigner JWT_SECRET, EMAIL_USER, EMAIL_PASS, DB_PASSWORD
+docker compose up --build              # MySQL + API sur http://localhost:3001
+npm install && npm run dev             # frontend sur http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Démarrage manuel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Créer la base MySQL et importer `backend/database/schema.sql`.
+2. `cd backend && cp .env.example .env`, renseigner les variables, puis `npm install && npm start`.
+3. À la racine : `npm install && npm run dev`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Sécurité
 
-## Learn More
+- Aucun secret dans le dépôt : configuration par variables d'environnement (`backend/.env.example`).
+- Le serveur refuse de démarrer sans `JWT_SECRET`.
+- Codes OTP générés avec `crypto.randomInt`, stockés hachés (SHA-256), expiration de 5 minutes, usage unique et 5 tentatives maximum.
 
-To learn more about Next.js, take a look at the following resources:
+## Tests et CI
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+cd backend && npm test
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Le pipeline GitHub Actions exécute les tests backend à chaque push et pull request ; le typage et le lint du frontend sont remontés à titre informatif (quelques erreurs TypeScript restent à corriger).
 
-## Deploy on Vercel
+## Structure
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+backend/   API Express (routes, middleware, config, schéma SQL, tests)
+src/       Application Next.js (pages, composants, hooks)
+```
