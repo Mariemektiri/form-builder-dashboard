@@ -1,6 +1,5 @@
 import express from 'express';
 import multer from 'multer';
-import path from 'path';
 import pool from '../config/db.js';
 
 const router = express.Router();
@@ -10,13 +9,29 @@ const storage = multer.diskStorage({
     cb(null, 'public/uploads');
   },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    const filename = `logo_${Date.now()}${ext}`;
-    console.log('Saving file as:', filename);
-    cb(null, filename);
+    // Extension déduite du type MIME validé, jamais du nom envoyé par le client.
+    cb(null, `logo_${Date.now()}${LOGO_TYPES[file.mimetype]}`);
   }
 });
-const upload = multer({ storage });
+
+// Images matricielles uniquement : pas de SVG ni de HTML, qui pourraient contenir du script.
+const LOGO_TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
+const upload = multer({
+  storage,
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (LOGO_TYPES[file.mimetype]) cb(null, true);
+    else cb(new Error('Logo must be a PNG, JPEG, WebP or GIF image'));
+  },
+});
+
+// Erreurs d'upload renvoyées en JSON (400) au lieu de la page d'erreur HTML.
+const uploadLogo = (req, res, next) =>
+  upload.fields([{ name: 'logo', maxCount: 1 }])(req, res, (err) => {
+    if (!err) return next();
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'Logo must be 2 MB or smaller' : err.message;
+    res.status(400).json({ message });
+  });
 
 // GET route unchanged
 router.get('/', async (req, res) => {
@@ -54,31 +69,35 @@ router.get('/', async (req, res) => {
 });
 
 // POST route with upload.fields and logging
-router.post('/', upload.fields([{ name: 'logo', maxCount: 1 }]), async (req, res) => {
+router.post('/', uploadLogo, async (req, res) => {
   try {
-    console.log('req.body:', req.body);
-    console.log('req.files:', req.files);
 
     const [rows] = await pool.query('SELECT * FROM settings LIMIT 1');
     const existing = rows.length ? rows[0] : null;
 
-    const getValidValue = (newVal, oldVal) => (newVal !== undefined && newVal !== '' ? newVal : oldVal);
+    // Champ absent → on garde l'ancienne valeur ; champ envoyé vide → on l'efface (NULL).
+    // Seul le nom du site ne peut pas être vidé.
+    const pick = (key) => {
+      const v = req.body[key];
+      if (v === undefined) return existing ? existing[key] : null;
+      const trimmed = String(v).trim();
+      return trimmed === '' ? null : trimmed;
+    };
 
-const siteName = getValidValue(req.body.siteName, existing ? existing.siteName : '');
-const footerText = getValidValue(req.body.footerText, existing ? existing.footerText : '');
-const contactEmail = getValidValue(req.body.contactEmail, existing ? existing.contactEmail : '');
-const phone = getValidValue(req.body.phone, existing ? existing.phone : '');
-const address = getValidValue(req.body.address, existing ? existing.address : '');
-const facebook = getValidValue(req.body.facebook, existing ? existing.facebook : '');
-const instagram = getValidValue(req.body.instagram, existing ? existing.instagram : '');
-const twitter = getValidValue(req.body.twitter, existing ? existing.twitter : '');
-const linkedin = getValidValue(req.body.linkedin, existing ? existing.linkedin : '');
+    const siteName = pick('siteName') || existing?.siteName || 'EZZA';
+    const footerText = pick('footerText');
+    const contactEmail = pick('contactEmail');
+    const phone = pick('phone');
+    const address = pick('address');
+    const facebook = pick('facebook');
+    const instagram = pick('instagram');
+    const twitter = pick('twitter');
+    const linkedin = pick('linkedin');
 
 
     let logoUrl = existing ? existing.logoUrl : null;
     if (req.files && req.files.logo && req.files.logo.length > 0) {
       logoUrl = `/uploads/${req.files.logo[0].filename}`;
-      console.log('New logo URL:', logoUrl);
     }
 
     if (existing) {

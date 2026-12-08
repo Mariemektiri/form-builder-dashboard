@@ -1,5 +1,4 @@
 import express from 'express';
-import bodyParser from 'body-parser';
 import cors from 'cors';
 import pool from './config/db.js';
 
@@ -14,16 +13,23 @@ import reportRouter from './routes/reports.js';
 import clientsRouter from './routes/clients.js';
 import path from 'path';
 import supportRoutes from './routes/support.js';
+import analyticsRouter from './routes/analytics.js';
+import { ensureSchema } from './config/migrate.js';
+import { authenticateToken, requireRole, protectWrites, restrictWrites } from './middleware/auth.js';
 
 const app = express();
 dotenv.config();
-app.use(cors());
-app.use(bodyParser.json());
+app.use(cors({ exposedHeaders: ['Content-Disposition'] }));
 app.use(express.json());
 app.use(express.static(path.join(process.cwd(), 'public')));
 
 
 
+try {
+  await ensureSchema(pool);
+} catch (err) {
+  console.error('Schema check failed:', err.message);
+}
 await ensureSuperAdminExists();
 
 
@@ -48,14 +54,20 @@ if (global.setupMode) {
   app.use('/auth', authRouter);
 }
 
-app.use('/api/users', usersRouter);
+// Routes publiques : connexion, OTP, formulaire de support
 app.use('/api/auth', authRouter);
-app.use('/api/forms', formRoutes);
-app.use('/api/settings', settingsRouter);
-app.use('/api/clients', clientsRouter);
-app.use('/api/form-responses', formResponsesRouter);
-app.use('/api/reports', reportRouter);
 app.use(supportRoutes);
+
+// Paramètres : lecture publique (logo/pied de page), modification super-admin et assistance
+app.use('/api/settings', protectWrites('superadmin', 'assistance'), settingsRouter);
+
+// Routes protégées : JWT obligatoire
+app.use('/api/users', authenticateToken, requireRole('superadmin'), usersRouter);
+app.use('/api/forms', authenticateToken, restrictWrites('superadmin'), formRoutes);
+app.use('/api/clients', authenticateToken, clientsRouter);
+app.use('/api/form-responses', authenticateToken, formResponsesRouter);
+app.use('/api/reports', authenticateToken, reportRouter);
+app.use('/api/analytics', authenticateToken, analyticsRouter);
 
 
 const PORT = process.env.PORT || 3001;

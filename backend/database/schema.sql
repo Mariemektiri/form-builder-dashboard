@@ -5,7 +5,8 @@ CREATE TABLE users (
   fullName VARCHAR(100),
   email VARCHAR(100),
   password VARCHAR(100),
-  role VARCHAR(50)
+  role VARCHAR(50),
+  isProtected BOOLEAN DEFAULT FALSE
 );
 CREATE TABLE forms (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -20,6 +21,7 @@ CREATE TABLE sections (
   form_id INT NOT NULL,
   section_id VARCHAR(255) NOT NULL,
   title VARCHAR(255) NOT NULL,
+  position INT NOT NULL DEFAULT 0,
   FOREIGN KEY (form_id) REFERENCES forms(id) ON DELETE CASCADE
 );
 
@@ -31,6 +33,7 @@ CREATE TABLE fields (
   type VARCHAR(100),
   required BOOLEAN DEFAULT FALSE,
   showOtherOption BOOLEAN DEFAULT FALSE,
+  position INT NOT NULL DEFAULT 0,
   FOREIGN KEY (section_id) REFERENCES sections(id) ON DELETE CASCADE
 );
 
@@ -77,7 +80,6 @@ CREATE TABLE form_responses (
   submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   answers JSON NOT NULL
 );
-ALTER TABLE form_responses
 ALTER TABLE form_responses ADD COLUMN status VARCHAR(50) DEFAULT 'pending';
 
 CREATE TABLE clients (

@@ -1,4 +1,6 @@
 'use client';
+import PublicNav from '@/components/PublicNav';
+import { apiFetch } from '@/lib/api';
 
 import { useState } from 'react';
 
@@ -15,7 +17,7 @@ export default function Contact() {
     setError('');
 
     try {
-      const res = await fetch('http://localhost:3001/api/support/contact', {
+      const res = await apiFetch('/api/support/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, message }),
@@ -32,7 +34,7 @@ export default function Contact() {
       setName('');
       setEmail('');
       setMessage('');
-    } catch (err) {
+    } catch {
       setError('Network error. Please try again later.');
       setStatus('error');
     }
@@ -40,37 +42,7 @@ export default function Contact() {
 
   return (
     <>
-    {/* Navbar */}
-      <nav className="w-full bg-white shadow-md px-6 py-4 flex justify-between items-center">
-        <div className="text-2xl font-bold text-blue-700">Ezza_Creative</div>
-        <div className="space-x-6">
-          <a
-            href="/"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Home
-          </a>
-          <a
-            href="/about"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            About
-          </a>
-          
-          <a
-            href="/contact"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            contact
-          </a>
-          <a
-            href="/login"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Login
-          </a>
-        </div>
-      </nav>
+    <PublicNav />
    
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-r from-blue-100 via-white to-blue-50 px-7 py-20">
       <h1 className="text-4xl font-extrabold mb-8 text-blue-600 drop-shadow-lg">

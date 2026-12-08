@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/api';
 
 import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
@@ -17,7 +18,7 @@ export default function SuperadminSetup() {
   const checkSuperadmin = async () => {
     try {
       console.log('Fetching /check-superadmin...');
-      const res = await fetch('http://localhost:3001/check-superadmin');
+      const res = await apiFetch('/check-superadmin');
       if (!res.ok) {
         console.error('Fetch error:', res.status);
         setLoading(false);
@@ -53,7 +54,7 @@ export default function SuperadminSetup() {
     }
 
     try {
-      const res = await fetch('http://localhost:3001/setup', {
+      const res = await apiFetch('/setup', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -71,8 +72,8 @@ export default function SuperadminSetup() {
       setTimeout(() => {
         router.push('/login');
       }, 2000);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Setup failed');
     }
   };
 

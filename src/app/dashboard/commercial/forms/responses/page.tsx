@@ -1,82 +1,129 @@
 'use client';
 
-import { useEffect, useState,useRef } from 'react';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FiDownload, FiExternalLink, FiInbox } from 'react-icons/fi';
+import { Alert, Card, EmptyState, ErrorState, PageHeader, SearchInput, Spinner, StatusBadge, button } from '@/components/ui';
+import { StatusTabs, countByStatus, matchesStatus, type StatusFilter } from '@/components/responses/StatusTabs';
+import { apiFetch, downloadFile } from '@/lib/api';
 
-interface FormResponse {
-  id: string;
+interface ResponseRow {
+  id: number;
+  formId: number;
   formTitle: string;
+  clientName: string | null;
   submittedAt: string;
-  status: string; // e.g. 'pending', 'approved', etc.
-  clientName:string;
-  answersSummary: string; // short summary of answers
+  status: string | null;
 }
 
-export default function FormResponsesPage() {
-  const [responses, setResponses] = useState<FormResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const formRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    async function fetchResponses() {
-      try {
-        const res = await fetch('http://localhost:3001/api/form-responses');
+export default function ResponsesPage() {
+  const [rows, setRows] = useState<ResponseRow[] | null>(null);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const [pdfError, setPdfError] = useState('');
 
-        if (!res.ok) throw new Error('Failed to fetch responses');
-        const data: FormResponse[] = await res.json();
-        setResponses(data);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const res = await apiFetch('/api/form-responses');
+      if (!res.ok) throw new Error();
+      setRows(await res.json());
+    } catch {
+      setError('Unable to load responses.');
     }
-    fetchResponses();
   }, []);
 
-  if (loading) return <p>Loading responses...</p>;
-  if (error) return <p className="text-red-600">Error: {error}</p>;
-  if (responses.length === 0) return <p>No form responses found.</p>;
-   const handleDownloadPDF = async () => {
-    if (!formRef.current) return;
+  useEffect(() => {
+    load();
+  }, [load]);
 
-    const canvas = await html2canvas(formRef.current, {
-      scale: 2, // higher scale = better resolution
-      useCORS: true, // needed if you have images from another domain
-    });
+  const counts = useMemo(() => countByStatus(rows ?? []), [rows]);
 
-    const imgData = canvas.toDataURL('image/png');
-    const pdf = new jsPDF('p', 'mm', 'a4');
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (rows ?? []).filter(
+      (r) =>
+        matchesStatus(filter, r.status) &&
+        (!q || r.formTitle.toLowerCase().includes(q) || (r.clientName ?? '').toLowerCase().includes(q))
+    );
+  }, [rows, query, filter]);
 
-    const imgProps = pdf.getImageProperties(imgData);
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+  const header = (
+    <PageHeader
+      title="Responses"
+      description="Every submission across all forms, newest first."
+      actions={rows && rows.length > 0 && <SearchInput value={query} onChange={setQuery} placeholder="Search form or client" />}
+    />
+  );
 
-    pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-    pdf.save('form.pdf');
-  };
+  if (error) return (<>{header}<ErrorState message={error} onRetry={load} /></>);
+  if (!rows) return (<>{header}<Spinner label="Loading responses…" /></>);
+  if (rows.length === 0)
+    return (<>{header}<EmptyState icon={FiInbox} title="No responses yet" description="Submitted forms will appear here." /></>);
 
   return (
-  <div className="p-6 max-w-4xl mx-auto">
-    <h1 className="text-2xl font-bold mb-6">Form Responses</h1>
-    <ul className="space-y-4">
-      {responses.map(({ id, formTitle, submittedAt, status, answersSummary, clientName }) => (
-  <li key={id} className="p-4 border rounded shadow hover:shadow-md transition">
-    <h2 className="font-semibold text-lg">{formTitle}</h2>
-    <p className="text-sm text-gray-600">Submitted at: {new Date(submittedAt).toLocaleString()}</p>
-    <p>Client: <span className="font-medium">{clientName || 'Unknown Client'}</span></p>
-    <p>Status: <span className={`font-medium ${status === 'approved' ? 'text-green-600' : status === 'pending' ? 'text-yellow-600' : 'text-red-600'}`}>{status}</span></p>
-    <p className="mt-2 text-gray-700">{answersSummary}</p>
+    <>
+      {header}
+      <StatusTabs value={filter} onChange={setFilter} counts={counts} />
+      {pdfError && (
+        <div className="mb-4">
+          <Alert tone="error">{pdfError}</Alert>
+        </div>
+      )}
 
-    {/* Download PDF Report button */}
-    <button onClick={handleDownloadPDF} className="bg-blue-600 text-white px-4 py-2 rounded mt-4">
-        Download PDF
-      </button>
-  </li>
-))}
-
-    </ul>
-  </div>
-);
+      {visible.length === 0 ? (
+        <EmptyState icon={FiInbox} title="No matching responses" description="Try another status or search." />
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th scope="col" className="px-5 py-3">Form</th>
+                  <th scope="col" className="px-5 py-3">Client</th>
+                  <th scope="col" className="px-5 py-3">Submitted</th>
+                  <th scope="col" className="px-5 py-3">Status</th>
+                  <th scope="col" className="px-5 py-3 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visible.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">{r.formTitle}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{r.clientName || 'Unknown client'}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{new Date(r.submittedAt).toLocaleString()}</td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge status={r.status} />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex justify-end gap-1">
+                        <Link href={`/dashboard/commercial/forms/responses/${r.formId}`} className={button.ghost}>
+                          <FiExternalLink size={14} /> Open
+                        </Link>
+                        <button
+                          type="button"
+                          className={button.ghost}
+                          onClick={() => {
+                            setPdfError('');
+                            downloadFile(`/api/reports/generate/${r.id}`, `response_${r.id}.pdf`).catch(() =>
+                              setPdfError('The PDF could not be generated.')
+                            );
+                          }}
+                        >
+                          <FiDownload size={14} /> PDF
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </>
+  );
 }

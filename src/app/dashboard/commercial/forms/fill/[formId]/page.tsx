@@ -1,6 +1,8 @@
 'use client';
+import { apiFetch } from '@/lib/api';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { detectFieldType } from '@/components/form-builder/fieldTypes';
 
 interface ConditionalOption {
   option: string;
@@ -12,6 +14,8 @@ interface ConditionalOption {
 interface Field {
   id: string;
   field_id: string;
+  type?: string | null;
+  required?: boolean;
   label: string;
   options?: string[];
   showOtherOption?: boolean;
@@ -31,6 +35,10 @@ interface FormType {
   sections: Section[];
 }
 
+const kindOf = (field: Field) => detectFieldType(field.field_id, field.type) ?? 'text';
+const SIMPLE_INPUT_TYPES: Record<string, string> = { text: 'text', email: 'email', phone: 'tel', number: 'number', date: 'date' };
+const PLACEHOLDERS: Record<string, string> = { text: 'Enter your answer', email: 'Enter your email', phone: 'Enter phone number', number: '0' };
+
 interface Client {
   id: string;
   companyName: string;
@@ -46,7 +54,8 @@ export default function PreviewFormPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [clientId, setClientId] = useState('');
   
-  // State for form answers
+  // State for form answers — la forme varie selon le type de champ (texte, tableau, objet…).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [previewRadioSelection, setPreviewRadioSelection] = useState<Record<string, 'Oui' | 'Non'>>({});
   const [previewCheckedOptions, setPreviewCheckedOptions] = useState<Record<string, number[]>>({});
@@ -60,12 +69,12 @@ export default function PreviewFormPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`http://localhost:3001/api/forms/${id}`);
+        const res = await apiFetch(`/api/forms/${id}`);
         if (!res.ok) throw new Error(`Error fetching form: ${res.statusText}`);
         const data: FormType = await res.json();
         setFormData(data);
-      } catch (err: any) {
-        setError(err.message || 'Unknown error');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unknown error');
       } finally {
         setLoading(false);
       }
@@ -73,11 +82,11 @@ export default function PreviewFormPage() {
 
     async function fetchClients() {
       try {
-        const res = await fetch(`http://localhost:3001/api/clients`);
+        const res = await apiFetch(`/api/clients`);
         if (!res.ok) throw new Error(`Error fetching clients: ${res.statusText}`);
         const data: Client[] = await res.json();
         setClients(data);
-      } catch (err: any) {
+      } catch (err) {
         console.error(err);
       }
     }
@@ -99,6 +108,25 @@ export default function PreviewFormPage() {
       return;
     }
 
+    const isEmpty = (field: Field) => {
+      const value = answers[field.id];
+      switch (kindOf(field)) {
+        case 'question-group':
+          return !previewRadioSelection[field.id];
+        case 'time':
+          return !value?.date;
+        case 'checkbox':
+          return !(Array.isArray(value) && value.length) && !answers[`${field.id}-other`]?.checked;
+        default:
+          return !String(value ?? '').trim();
+      }
+    };
+    const missing = formData.sections.flatMap((s) => s.fields).filter((f) => f.required && isEmpty(f));
+    if (missing.length) {
+      alert(`Please answer the required questions:\n- ${missing.map((f) => f.label).join('\n- ')}`);
+      return;
+    }
+
     type FieldAnswer = {
       ouiNon: 'Oui' | 'Non';
       options: {
@@ -109,7 +137,7 @@ export default function PreviewFormPage() {
       }[];
     };
 
-    const mergedAnswers: Record<string, FieldAnswer | any> = { ...answers };
+    const mergedAnswers: Record<string, unknown> = { ...answers };
 
     formData.sections.forEach((section: Section) => {
       section.fields.forEach((field: Field) => {
@@ -153,7 +181,7 @@ export default function PreviewFormPage() {
     };
 
     try {
-      const res = await fetch('http://localhost:3001/api/form-responses', {
+      const res = await apiFetch('/api/form-responses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -169,8 +197,8 @@ export default function PreviewFormPage() {
       setPreviewCheckedOptions({});
       setPreviewInputValues({});
       setPreviewRadioSelections({});
-    } catch (err: any) {
-      alert('Submission error: ' + err.message);
+    } catch (err) {
+      alert('Submission error: ' + (err instanceof Error ? err.message : 'unknown error'));
     }
   };
 
@@ -273,18 +301,29 @@ export default function PreviewFormPage() {
               {section.fields.map((field, index) => (
                 <div key={index} className="mb-8 last:mb-0">
                   {/* Text/Email/Phone Inputs */}
-                  {(field.field_id?.startsWith('text') || 
-                    field.field_id?.startsWith('email') || 
-                    field.field_id?.startsWith('phone')) && (
+                  {kindOf(field) === 'textarea' && (
                     <div className="mb-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        {field.label}
+                        {field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}
+                      </label>
+                      <textarea
+                        rows={4}
+                        placeholder="Enter your answer"
+                        className="block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
+                        value={answers[field.id] || ""}
+                        onChange={(e) => setAnswers(prev => ({ ...prev, [field.id]: e.target.value }))}
+                      />
+                    </div>
+                  )}
+
+                  {kindOf(field) in SIMPLE_INPUT_TYPES && (
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        {field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}
                       </label>
                       <input
-                        type={field.field_id.startsWith('email') ? 'email' : 
-                             field.field_id.startsWith('phone') ? 'tel' : 'text'}
-                        placeholder={field.field_id.startsWith('email') ? "Enter your email" : 
-                                     field.field_id.startsWith('phone') ? "Enter phone number" : "Enter your answer"}
+                        type={SIMPLE_INPUT_TYPES[kindOf(field)]}
+                        placeholder={PLACEHOLDERS[kindOf(field)]}
                         className="block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
                         value={answers[field.id] || ""}
                         onChange={(e) => setAnswers(prev => ({ ...prev, [field.id]: e.target.value }))}
@@ -296,7 +335,7 @@ export default function PreviewFormPage() {
                   {field.field_id?.startsWith('checkbox') && (
                     <fieldset className="space-y-3">
                       <legend className="block text-sm font-medium text-gray-700 mb-2">
-                        {field.label}
+                        {field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}
                       </legend>
                       <div className="space-y-2">
                         {field.options?.map((opt, i) => (
@@ -369,7 +408,7 @@ export default function PreviewFormPage() {
                   {field.field_id?.startsWith('radio') && (
                     <fieldset className="space-y-3">
                       <legend className="block text-sm font-medium text-gray-700 mb-2">
-                        {field.label}
+                        {field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}
                       </legend>
                       <div className="space-y-2">
                         {field.options?.map((opt, i) => (
@@ -432,7 +471,7 @@ export default function PreviewFormPage() {
 
                   {field.field_id.startsWith("yes_no") && (
   <div className="space-y-2 mt-1">
-    <label className="block text-sm font-medium mb-1">{field.label}</label>
+    <label className="block text-sm font-medium mb-1">{field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}</label>
 
     {/* Radio options */}
     <div className="flex items-center gap-4 mb-1">
@@ -483,11 +522,11 @@ export default function PreviewFormPage() {
                   {field.field_id?.startsWith('question-group') && (
                     <div className="border border-gray-200 rounded-lg p-5 bg-gray-50">
                       <legend className="block text-sm font-medium text-gray-700 mb-3">
-                        {field.label}
+                        {field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}
                       </legend>
 
                       <div className="flex gap-6 mb-4">
-                        {['Oui', 'Non'].map((option) => (
+                        {(['Oui', 'Non'] as const).map((option) => (
                           <div key={option} className="flex items-center">
                             <input
                               id={`preview-conditional-${field.id}-${option}`}
@@ -596,7 +635,7 @@ export default function PreviewFormPage() {
                   {field.field_id?.startsWith('select') && (
                     <div className="mb-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        {field.label}
+                        {field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}
                       </label>
                       <select
                         className="block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
@@ -671,7 +710,7 @@ export default function PreviewFormPage() {
                   {field.field_id?.startsWith('time') && (
                     <div className="mb-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        {field.label}
+                        {field.label}{field.required && <span className="ml-0.5 text-red-500">*</span>}
                       </label>
                       <div className="flex gap-3">
                         <input

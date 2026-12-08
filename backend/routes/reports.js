@@ -1,291 +1,279 @@
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 import PDFDocument from 'pdfkit';
 import pool from '../config/db.js';
+import { reportFilename, statusLabel } from '../utils/report.js';
+import { formatResponse, loadFormStructures, parseAnswers } from '../services/responses.js';
 
 const router = express.Router();
 
-function formatRadioAnswer(ans, fieldId, allAnswers) {
-  if (!ans) return 'Answer: Non renseigné';
+// ---- Charte ----
+const C = {
+  accent: '#4f46e5',
+  accentSoft: '#eef2ff',
+  ink: '#111827',
+  body: '#374151',
+  muted: '#6b7280',
+  faint: '#9ca3af',
+  line: '#e5e7eb',
+  zebra: '#f9fafb',
+};
+const STATUS_COLORS = {
+  pending: ['#fef3c7', '#92400e'],
+  approved: ['#d1fae5', '#065f46'],
+  rejected: ['#fee2e2', '#991b1b'],
+  needs_correction: ['#ffedd5', '#9a3412'],
+};
+const M = 48; // marge
+const FOOTER_H = 36;
+const LABEL_RATIO = 0.36;
+const PAD = 7;
 
-  let lines = [];
-  if (ans.radio != null && ans.radio !== '') {
-    const question = ans.radioQuestion || 'Answer';
-    // Merge conditional answer if exists
-    const subKey = `${fieldId}-0`;
-    const subAnswer = allAnswers[subKey] || ans.radio;
-    lines.push(`${question}: ${subAnswer}`);
-  } else if (ans.Answer != null && ans.Answer !== '') {
-    lines.push(`Answer: ${ans.Answer}`);
-  } else if (ans.ouiNon != null && ans.ouiNon !== '') {
-    lines.push(`Answer: ${ans.ouiNon}`);
-  }
+const fmtDate = (d, withTime = false) => {
+  const date = d ? new Date(d) : null;
+  if (!date || Number.isNaN(date.getTime())) return '—';
+  return withTime
+    ? date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
+    : date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+};
 
-  return lines.join('\n');
+// Logo des paramètres (PNG/JPEG uniquement, PDFKit ne lit pas les autres formats).
+function logoPath(logoUrl) {
+  if (!logoUrl) return null;
+  const file = path.join('public', 'uploads', path.basename(logoUrl));
+  return /\.(png|jpe?g)$/i.test(file) && fs.existsSync(file) ? file : null;
 }
 
-// Enhanced answer formatter that handles all field types
-function formatAnswer(ans, isNested = false) {
-  if (!ans) return isNested ? '' : 'Answer: Non renseigné';
+async function loadReport(responseId) {
+  const [[response]] = await pool.query('SELECT * FROM form_responses WHERE id = ?', [responseId]);
+  if (!response) return null;
 
-  if (typeof ans === 'string' || typeof ans === 'number' || typeof ans === 'boolean') {
-    return `Answer: ${ans}`;
-  }
+  const [[form]] = await pool.query('SELECT * FROM forms WHERE id = ?', [response.form_id]);
+  const [[client]] = response.client_id
+    ? await pool.query('SELECT * FROM clients WHERE id = ?', [response.client_id])
+    : [[null]];
+  const [[settings]] = await pool.query('SELECT siteName, logoUrl, address, phone, contactEmail FROM settings LIMIT 1');
+  const structures = form ? await loadFormStructures([form.id]) : new Map();
+  const blocks = formatResponse(structures.get(form?.id), parseAnswers(response.answers));
 
-  if (Array.isArray(ans)) {
-    return ans.map(a => formatAnswer(a, true)).filter(Boolean).join('\n');
-  }
-
-  if (typeof ans === 'object') {
-    const lines = [];
-
-    // 1️⃣ Radio answer first
-    if (ans.radio != null && ans.radio !== '') {
-      const question = ans.radioQuestion
-        || (Array.isArray(ans.conditionalOptions) && ans.conditionalOptions[0]?.radioQuestion)
-        || 'Answer';
-      lines.push(`${question}: ${ans.radio}`);
-    } 
-    // 2️⃣ Fallback: Answer or ouiNon
-    else if (ans.Answer != null && ans.Answer !== '') {
-      lines.push(`Answer: ${ans.Answer}`);
-    } else if (ans.ouiNon != null && ans.ouiNon !== '') {
-      lines.push(`Answer: ${ans.ouiNon}`);
-    }
-
-    // Options
-    if (Array.isArray(ans.options)) {
-      ans.options.forEach(opt => {
-        if (opt.option) lines.push(`Option: ${opt.option}`);
-
-        if (opt.inputs) {
-          for (const [key, val] of Object.entries(opt.inputs)) {
-            if (val) lines.push(`${key}: ${val}`);
-          }
-        }
-
-        if (opt.radio != null && opt.radio !== '') {
-          const question = opt.radioQuestion
-            || (Array.isArray(opt.conditionalOptions) && opt.conditionalOptions[0]?.radioQuestion)
-            || 'Answer';
-          lines.push(`${question}: ${opt.radio}`);
-        }
-      });
-    }
-
-    // Conditional data
-    if (Array.isArray(ans._conditionalData)) {
-      ans._conditionalData.forEach(cond => {
-        if (cond.optionText) lines.push(cond.optionText);
-
-        if (Array.isArray(cond.inputs)) {
-          cond.inputs.forEach(input => {
-            if (input.value) lines.push(`${input.label || input.key}: ${input.value}`);
-          });
-        }
-
-        if (cond.radioQuestion && cond.radio) {
-          lines.push(`${cond.radioQuestion}: ${cond.radio}`);
-        }
-      });
-    }
-
-    // Other nested keys (skip metadata keys)
-    const skipKeys = ['checked', 'Answer', 'ouiNon', 'options', '_conditionalData', 'radio', 'radioQuestion', 'option', 'id', 'label'];
-    for (const [key, value] of Object.entries(ans)) {
-      if (skipKeys.includes(key)) continue;
-      if (typeof value === 'object') {
-        const nested = formatAnswer(value, true);
-        if (nested) lines.push(nested);
-      } else if (value != null && value !== '') {
-        lines.push(`${key}: ${value}`);
-      }
-    }
-
-    return lines.join('\n');
-  }
-
-  return isNested ? '' : `Answer: ${ans.toString()}`;
+  return { response, form, client, settings: settings || {}, blocks };
 }
 
+export function drawReport(doc, { response, form, client, settings, blocks }) {
+  const W = doc.page.width;
+  const H = doc.page.height;
+  const CW = W - 2 * M;
+  const bottom = () => H - M - FOOTER_H;
+  const siteName = settings.siteName || 'Ezza Creative';
+  const number = `N° ${String(response.id).padStart(6, '0')}`;
+  let y = M;
 
+  const ensure = (h, onBreak) => {
+    if (y + h <= bottom()) return;
+    doc.addPage();
+    y = M;
+    onBreak?.();
+  };
 
-router.get('/generate/:responseId', async (req, res) => {
-  const { responseId } = req.params;
-
-  try {
-    const [responseRows] = await pool.query(
-      'SELECT * FROM form_responses WHERE id = ?',
-      [responseId]
-    );
-    if (!responseRows.length) return res.status(404).send('Response not found');
-    const response = responseRows[0];
-
-    let answers = {};
+  // ===== En-tête =====
+  doc.rect(0, 0, W, 6).fill(C.accent);
+  let brandX = M;
+  const logo = logoPath(settings.logoUrl);
+  if (logo) {
     try {
-      answers = typeof response.answers === 'string'
-        ? JSON.parse(response.answers)
-        : response.answers || {};
-    } catch (err) {
-      console.error('Error parsing answers:', err);
-    }
-
-    const [formRows] = await pool.query('SELECT * FROM forms WHERE id = ?', [response.form_id]);
-    if (!formRows.length) return res.status(404).send('Form not found');
-    const form = formRows[0];
-
-    const [sections] = await pool.query('SELECT * FROM sections WHERE form_id = ?', [form.id]);
-    const [fields] = await pool.query(`
-      SELECT f.* FROM fields f
-      JOIN sections s ON f.section_id = s.id
-      WHERE s.form_id = ?
-    `, [form.id]);
-
-    const [clientRows] = await pool.query('SELECT * FROM clients WHERE id = ?', [response.client_id]);
-    const client = clientRows[0] || { companyName: 'Non spécifié' };
-
-    // --- NEW: fetch conditional options for all fields ---
-    const fieldIds = fields.map(f => f.id);
-    const [condOptsRows] = await pool.query(`
-      SELECT * FROM conditional_options WHERE field_id IN (?)
-    `, [fieldIds]);
-
-    let condInputsRows = [];
-if (condOptsRows.length > 0) {
-  const ids = condOptsRows.map(co => co.id);
-  const [rows] = await pool.query(
-    `SELECT * FROM conditional_inputs WHERE conditional_option_id IN (?)`,
-    [ids]
-  );
-  condInputsRows = rows;
-}
-
-
-    // Attach conditionalOptions and inputs to fields
-    fields.forEach(f => {
-      f.conditionalOptions = condOptsRows
-        .filter(co => co.field_id === f.id)
-        .map(co => ({
-          id: co.id,
-          option: co.option_text,
-          radioQuestion: co.radio_question,
-          radioOptions: co.radio_options ? JSON.parse(co.radio_options) : [],
-          inputs: condInputsRows
-            .filter(ci => ci.conditional_option_id === co.id)
-            .map(ci => ({ label: ci.label }))
-        }));
-    });
-
-    const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true });
-    res.setHeader('Content-Disposition',
-      `attachment; filename="${form.title.replace(/\s+/g, '_')}_${client.companyName.replace(/\s+/g, '_')}.pdf"`
-    );
-    res.setHeader('Content-Type', 'application/pdf');
-    doc.pipe(res);
-
-    // ===== HEADER =====
-    doc.rect(0, 0, doc.page.width, 80).fill('#2c3e50');
-    doc.fillColor('#fff').fontSize(20).text('BON DE COMMANDE', 50, 30);
-    doc.fontSize(10).text(`N°: ${responseId.padStart(6,'0')}`, 450, 30)
-                     .text(`Date: ${new Date(response.submitted_at).toLocaleDateString('fr-FR')}`, 450, 45)
-                     .text(`Client: ${client.companyName}`, 450, 60);
-
-    // ===== CLIENT INFO =====
-    doc.fillColor('#495057').fontSize(12).text('INFORMATIONS CLIENT:', 50, 120, { underline: true });
-    doc.fontSize(10).text(`Société: ${client.companyName}`, 50, 140)
-                    .text(`Date de soumission: ${new Date(response.submitted_at).toLocaleString('fr-FR')}`, 50, 155)
-                    .text(`Statut: ${response.status || 'En attente'}`, 50, 170);
-
-    // ===== FORM RESPONSES =====
-    let yPos = 220;
-    const left = 50, right = doc.page.width - 50;
-
-    const printAnswer = (text, indent = 0) => {
-      const lines = text.split('\n');
-      lines.forEach(line => {
-        if (yPos > 700) { doc.addPage(); yPos = 50; }
-        doc.font('Helvetica').fontSize(10).fillColor('#495057')
-           .text(line, left + indent, yPos, { width: right - left - indent });
-        yPos += 15;
-      });
-    };
-
-    sections.forEach(section => {
-  const sectionFields = fields.filter(f => f.section_id === section.id);
-  if (!sectionFields.length) return;
-
-  if (yPos > 650) { doc.addPage(); yPos = 50; }
-
-  doc.font('Helvetica-Bold').fontSize(14).fillColor('#212529')
-     .text(section.title, left, yPos);
-  yPos += 25;
-
- sectionFields.forEach(field => {
-  if (field.field_type === 'button') return;
-
-  let answer = answers[field.id] || answers[field.label] || null;
-
-  // --- FIX: wrap string answers into { radio: value } to include radioQuestion ---
-  if (typeof answer === 'string' && field.conditionalOptions?.length) {
-    answer = { radio: answer, conditionalOptions: field.conditionalOptions };
+      doc.image(logo, M, y, { fit: [44, 44] });
+      brandX = M + 56;
+    } catch { /* logo illisible : on l'ignore */ }
   }
+  doc.font('Helvetica-Bold').fontSize(16).fillColor(C.ink).text(siteName, brandX, y + 4, { width: CW / 2 });
+  const contact = [settings.address, settings.phone, settings.contactEmail].filter(Boolean).join('  ·  ');
+  if (contact) doc.font('Helvetica').fontSize(8).fillColor(C.muted).text(contact, brandX, y + 25, { width: CW / 2 + 40 });
 
-  // --- For object answers, attach conditionalOptions if missing ---
-  else if (answer && typeof answer === 'object' && field.conditionalOptions) {
-    if (Array.isArray(answer.options)) {
-      answer.options.forEach(opt => {
-        const cond = field.conditionalOptions.find(co => co.option === opt.option);
-        if (cond) opt.conditionalOptions = [cond];
-      });
-    } else if (!answer.conditionalOptions) {
-      answer.conditionalOptions = field.conditionalOptions;
-    }
+  doc.font('Helvetica-Bold').fontSize(9).fillColor(C.accent)
+    .text('BON DE COMMANDE', M, y + 2, { width: CW, align: 'right', characterSpacing: 1.2 });
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(C.ink).text(number, M, y + 16, { width: CW, align: 'right' });
+  doc.font('Helvetica').fontSize(8.5).fillColor(C.muted)
+    .text(fmtDate(response.submitted_at), M, y + 34, { width: CW, align: 'right' });
+  y += 62;
+
+  // Titre du formulaire + statut
+  const status = response.status || 'pending';
+  const sLabel = statusLabel(status).toUpperCase();
+  doc.font('Helvetica-Bold').fontSize(7.5);
+  const pillW = doc.widthOfString(sLabel, { characterSpacing: 0.6 }) + 16;
+  doc.font('Helvetica-Bold').fontSize(18).fillColor(C.ink)
+    .text(form?.title || 'Formulaire supprimé', M, y, { width: CW - pillW - 16 });
+  const titleH = doc.heightOfString(form?.title || 'Formulaire supprimé', { width: CW - pillW - 16 });
+  const [bg, fg] = STATUS_COLORS[status] || STATUS_COLORS.pending;
+  doc.roundedRect(W - M - pillW, y + 3, pillW, 16, 8).fill(bg);
+  doc.font('Helvetica-Bold').fontSize(7.5).fillColor(fg)
+    .text(sLabel, W - M - pillW, y + 7.5, { width: pillW, align: 'center', characterSpacing: 0.6 });
+  y += titleH + 4;
+  if (form?.description) {
+    doc.font('Helvetica').fontSize(9.5).fillColor(C.muted).text(form.description, M, y, { width: CW });
+    y = doc.y;
   }
-   console.log('Field:', field.label);
-  console.log('Answer before format:', answer);
-  doc.font('Helvetica-Bold').fontSize(10).fillColor('#343a40')
-     .text(`${field.label}:`, left, yPos);
-  yPos += 15;
+  y += 14;
 
-
-  
-  let formatted;
-if (field.field_id.startsWith("yes_no")) {
-  formatted = formatRadioAnswer(answer, field.id, answers);
-} else {
-formatted = formatAnswer(answer, false, field.label);
-}
-printAnswer(formatted, 15);
-
-
-
-    // separator line
-    if (yPos + 10 < doc.page.height - 100) {
-      doc.moveTo(left, yPos).lineTo(right, yPos).strokeColor('#e9ecef').stroke();
-      yPos += 10;
-    } else {
-      yPos += 20;
+  // ===== Bloc infos client / soumission =====
+  const colW = (CW - 24) / 2;
+  const infoCol = (title, items) => [title, items.filter(([, v]) => v)];
+  const cols = [
+    infoCol('CLIENT', [
+      ['Société', client?.companyName || 'Non spécifié'],
+      ['Contact', client?.contactPerson],
+      ['E-mail', client?.email],
+      ['Téléphone', client?.phone],
+      ['Adresse', [client?.address, [client?.postalCode, client?.city].filter(Boolean).join(' '), client?.country].filter(Boolean).join(', ')],
+    ]),
+    infoCol('SOUMISSION', [
+      ['Référence', number],
+      ['Soumis le', fmtDate(response.submitted_at, true)],
+      ['Statut', statusLabel(status)],
+      ['N° TVA client', client?.vatNumber],
+    ]),
+  ];
+  const keyW = 70;
+  const colHeight = ([, items]) => {
+    doc.font('Helvetica').fontSize(9);
+    return 18 + items.reduce((h, [, v]) => h + Math.max(13, doc.heightOfString(String(v), { width: colW - keyW - 28 }) + 3), 0);
+  };
+  const boxH = Math.max(...cols.map(colHeight)) + 20;
+  doc.roundedRect(M, y, CW, boxH, 6).fill(C.zebra);
+  doc.roundedRect(M, y, CW, boxH, 6).lineWidth(0.6).strokeColor(C.line).stroke();
+  cols.forEach(([title, items], i) => {
+    const x = M + 14 + i * (colW + 24);
+    let cy = y + 12;
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(C.accent).text(title, x, cy, { characterSpacing: 1 });
+    cy += 16;
+    for (const [k, v] of items) {
+      doc.font('Helvetica').fontSize(8.5).fillColor(C.muted).text(k, x, cy, { width: keyW });
+      doc.font('Helvetica').fontSize(9).fillColor(C.ink).text(String(v), x + keyW, cy, { width: colW - keyW - 28 });
+      cy = Math.max(doc.y, cy + 13) + 3;
     }
   });
-});
+  y += boxH + 22;
 
-    // ===== SIGNATURES =====
-    if (yPos > doc.page.height - 150) { doc.addPage(); yPos = 50; } else { yPos = doc.page.height - 150; }
-    doc.fontSize(10).fillColor('#6c757d').text('SIGNATURES', doc.page.width/2, yPos, { align: 'center', underline: true });
-    yPos += 20;
-    doc.moveTo(doc.page.width/2-100, yPos+20).lineTo(doc.page.width/2-20, yPos+20).stroke();
-    doc.moveTo(doc.page.width/2+20, yPos+20).lineTo(doc.page.width/2+100, yPos+20).stroke();
-    doc.fontSize(9).text('Client', doc.page.width/2-60, yPos+25, { width: 80, align: 'center' })
-                   .text('Responsable', doc.page.width/2+60, yPos+25, { width: 80, align: 'center' });
+  // ===== Réponses =====
+  const labelW = CW * LABEL_RATIO;
+  const valueX = M + labelW;
+  const valueW = CW - labelW;
 
-    // ===== FOOTER =====
-    doc.fontSize(8).fillColor('#adb5bd').text(`Document généré le ${new Date().toLocaleString('fr-FR')}`, doc.page.width/2, doc.page.height-20, { align: 'center' });
+  const measureRow = (row) => {
+    doc.font('Helvetica-Bold').fontSize(9);
+    const lh = doc.heightOfString(row.label, { width: labelW - 2 * PAD });
+    doc.font(row.value ? 'Helvetica' : 'Helvetica-Oblique').fontSize(9.5);
+    let vh = doc.heightOfString(row.value || 'Non renseigné', { width: valueW - 2 * PAD });
+    doc.font('Helvetica').fontSize(8.5);
+    for (const d of row.details) vh += 3 + doc.heightOfString(`${d.label} : ${d.value}`, { width: valueW - 2 * PAD - 10 });
+    return Math.max(lh, vh) + 2 * PAD;
+  };
 
+  const sectionHeader = (title, cont = false) => {
+    doc.rect(M, y, 3, 16).fill(C.accent);
+    doc.font('Helvetica-Bold').fontSize(11.5).fillColor(C.ink)
+      .text(cont ? `${title} (suite)` : title, M + 11, y + 2, { width: CW - 11, lineBreak: false, ellipsis: true });
+    y += 24;
+    doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.8).strokeColor(C.line).stroke();
+  };
+
+  if (!blocks.length) {
+    doc.font('Helvetica-Oblique').fontSize(10).fillColor(C.muted).text('Ce formulaire ne contient aucun champ.', M, y);
+    y = doc.y + 10;
+  }
+
+  blocks.forEach((block, bi) => {
+    ensure(24 + measureRow(block.rows[0]) + 4);
+    sectionHeader(block.title || `Section ${bi + 1}`);
+
+    block.rows.forEach((row, ri) => {
+      const h = measureRow(row);
+      ensure(h, () => sectionHeader(block.title || `Section ${bi + 1}`, true));
+      if (ri % 2 === 1) doc.rect(M, y, CW, h).fill(C.zebra);
+
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(C.body).text(row.label, M + PAD, y + PAD, { width: labelW - 2 * PAD });
+
+      let vy = y + PAD;
+      if (row.value) doc.font('Helvetica').fontSize(9.5).fillColor(C.ink);
+      else doc.font('Helvetica-Oblique').fontSize(9.5).fillColor(C.faint);
+      doc.text(row.value || 'Non renseigné', valueX + PAD, vy, { width: valueW - 2 * PAD });
+      vy = doc.y;
+      for (const d of row.details) {
+        vy += 3;
+        doc.rect(valueX + PAD, vy + 1, 2, 8).fill(C.accent);
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor(C.muted)
+          .text(`${d.label} : `, valueX + PAD + 10, vy, { width: valueW - 2 * PAD - 10, continued: true })
+          .font('Helvetica').fillColor(C.body).text(d.value);
+        vy = doc.y;
+      }
+
+      y += h;
+      doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.5).strokeColor(C.line).stroke();
+    });
+    y += 20;
+  });
+
+  // ===== Signatures =====
+  ensure(110);
+  y = Math.max(y + 6, Math.min(bottom() - 110, y + 30));
+  const sigW = (CW - 30) / 2;
+  ['Signature du client', 'Signature du responsable'].forEach((label, i) => {
+    const x = M + i * (sigW + 30);
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(C.muted).text(label.toUpperCase(), x, y, { characterSpacing: 0.8 });
+    doc.roundedRect(x, y + 14, sigW, 70, 5).lineWidth(0.6).strokeColor(C.line).stroke();
+    doc.font('Helvetica').fontSize(8).fillColor(C.faint).text('Date :', x + 10, y + 70);
+  });
+
+  // ===== Pied de page (toutes les pages) =====
+  const range = doc.bufferedPageRange();
+  const generated = `Généré le ${fmtDate(new Date(), true)}`;
+  for (let i = 0; i < range.count; i++) {
+    doc.switchToPage(range.start + i);
+    const fy = H - M - 14;
+    const saved = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0; // évite l'ajout automatique de page en écrivant sous la marge
+    doc.moveTo(M, fy - 8).lineTo(W - M, fy - 8).lineWidth(0.5).strokeColor(C.line).stroke();
+    doc.font('Helvetica').fontSize(7.5).fillColor(C.faint)
+      .text(`${siteName}  ·  Bon de commande ${number}  ·  ${generated}`, M, fy, { width: CW * 0.75, lineBreak: false, ellipsis: true })
+      .text(`Page ${i + 1} / ${range.count}`, M, fy, { width: CW, align: 'right', lineBreak: false });
+    doc.page.margins.bottom = saved;
+  }
+}
+
+router.get('/generate/:responseId', async (req, res) => {
+  const responseId = Number(req.params.responseId);
+  if (!Number.isInteger(responseId) || responseId <= 0) {
+    return res.status(400).json({ message: 'Invalid response id' });
+  }
+
+  let data;
+  try {
+    data = await loadReport(responseId);
+  } catch (err) {
+    console.error('PDF: failed to load response', err);
+    return res.status(500).json({ message: 'Error generating PDF' });
+  }
+  if (!data) return res.status(404).json({ message: 'Response not found' });
+
+  try {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: M,
+      bufferPages: true,
+      info: { Title: `${data.form?.title || 'Formulaire'} — ${data.client?.companyName || ''}`.trim(), Author: data.settings.siteName || 'Ezza Creative' },
+    });
+    const filename = reportFilename(data.form?.title, data.client?.companyName, responseId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    doc.pipe(res);
+    drawReport(doc, data);
     doc.end();
   } catch (err) {
-    console.error(err);
-    res.status(500).send('Error generating PDF');
+    console.error('PDF: rendering failed', err);
+    if (!res.headersSent) res.status(500).json({ message: 'Error generating PDF' });
+    else res.end();
   }
 });
-
 
 export default router;
