@@ -94,7 +94,7 @@ export default function ResponsesPage() {
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="px-5 py-3.5 font-medium text-slate-900">{r.formTitle}</td>
                     <td className="px-5 py-3.5 text-slate-600">{r.clientName || 'Unknown client'}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{new Date(r.submittedAt).toLocaleString()}</td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-slate-600">{new Date(r.submittedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</td>
                     <td className="px-5 py-3.5">
                       <StatusBadge status={r.status} />
                     </td>

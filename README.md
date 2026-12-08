@@ -15,6 +15,44 @@ Un super-administrateur construit des formulaires par glisser-déposer (sections
 - Personnalisation (logo, paramètres) et formulaire de support par e-mail
 - Assistant de première configuration (création du super-admin)
 
+## Captures d'écran
+
+> Données de démonstration fictives.
+
+### Éditeur de formulaires (glisser-déposer)
+
+![Éditeur de formulaires](docs/screenshots/form-builder.png)
+
+### Tableau de bord analytique
+
+![Tableau de bord analytique](docs/screenshots/analytics.png)
+
+### Bibliothèque de formulaires et remplissage
+
+| Formulaires (super-admin) | Remplissage pour un client (commercial) |
+| --- | --- |
+| ![Bibliothèque de formulaires](docs/screenshots/forms-library.png) | ![Remplissage d'un formulaire](docs/screenshots/fill-form.png) |
+
+### Soumissions et revue
+
+| Toutes les soumissions | Détail et changement de statut (assistance) |
+| --- | --- |
+| ![Liste des soumissions](docs/screenshots/responses.png) | ![Détail d'une soumission](docs/screenshots/response-detail.png) |
+
+### Export PDF
+
+<img src="docs/screenshots/pdf-export.png" alt="Bon de commande exporté en PDF" width="600">
+
+### Clients, utilisateurs et connexion
+
+| Clients | Utilisateurs et rôles |
+| --- | --- |
+| ![Clients](docs/screenshots/clients.png) | ![Gestion des utilisateurs](docs/screenshots/users.png) |
+
+| Connexion (mot de passe puis code OTP) |
+| --- |
+| ![Connexion](docs/screenshots/login.png) |
+
 ## Stack technique
 
 | Couche | Technologies |

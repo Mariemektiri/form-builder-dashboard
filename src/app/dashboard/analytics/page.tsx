@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { FiAlertTriangle, FiCheckCircle, FiClock, FiXCircle } from 'react-icons/fi';
 import {
-  Area,
-  AreaChart,
+  Bar as ChartBar,
+  BarChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -105,7 +105,8 @@ export default function AnalyticsPage() {
         </div>
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data.daily} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+            {/* Comptes quotidiens discrets : des barres, pas une courbe lissée entre les jours. */}
+            <BarChart data={data.daily} margin={{ top: 8, right: 8, left: -16, bottom: 0 }} barCategoryGap={2}>
               <CartesianGrid stroke="#eeeeee" vertical={false} />
               <XAxis
                 dataKey="day"
@@ -122,7 +123,7 @@ export default function AnalyticsPage() {
                 tickLine={false}
               />
               <Tooltip
-                cursor={{ stroke: '#999999', strokeWidth: 1 }}
+                cursor={{ fill: '#f1f5f9' }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const point = payload[0].payload as Overview['daily'][number];
@@ -138,17 +139,14 @@ export default function AnalyticsPage() {
                   );
                 }}
               />
-              <Area
-                type="monotone"
+              <ChartBar
                 dataKey="count"
-                stroke={SERIES_BLUE}
-                strokeWidth={2}
                 fill={SERIES_BLUE}
-                fillOpacity={0.12}
-                activeDot={{ r: 4, stroke: '#ffffff', strokeWidth: 2 }}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={28}
                 isAnimationActive={false}
               />
-            </AreaChart>
+            </BarChart>
           </ResponsiveContainer>
         </div>
         <details className="mt-3 text-sm">
