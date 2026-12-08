@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
+import { JWT_SECRET } from '../config/jwt.js';
 
 export function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];

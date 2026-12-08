@@ -3,10 +3,11 @@ import pool from '../config/db.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { sendOtpEmail } from '../utils/mailer.js';
+import { createOtpStore } from '../utils/otp.js';
+import { JWT_SECRET } from '../config/jwt.js';
 
 const router = express.Router();
-const otps = new Map();
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
+const otpStore = createOtpStore();
 
 router.post('/login', async (req, res) => {
   try {
@@ -25,9 +26,7 @@ router.post('/login', async (req, res) => {
     }
 
     
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    otps.set(email, { otp, expiresAt: Date.now() + 5 * 60 * 1000 }); 
-    
+    const otp = otpStore.issue(email);
     await sendOtpEmail(email, otp);
 
     res.status(200).json({
@@ -45,8 +44,7 @@ router.post('/verify-otp', async (req, res) => {
   try {
     const { email, otp } = req.body;
 
-    const record = otps.get(email);
-    if (!record || record.otp !== otp || Date.now() > record.expiresAt) {
+    if (!otpStore.verify(email, otp)) {
       return res.status(400).json({ message: 'Invalid or expired OTP' });
     }
 
@@ -59,8 +57,6 @@ router.post('/verify-otp', async (req, res) => {
       JWT_SECRET,
       { expiresIn: '1h' }
     );
-
-    otps.delete(email); 
 
     res.json({ token, role: user.role, fullName: user.fullName });
   } catch (err) {
