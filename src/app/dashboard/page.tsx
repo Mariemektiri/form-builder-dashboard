@@ -1,20 +1,16 @@
 'use client';
-import { redirect } from 'next/navigation';
 
-export default function DashboardPage() {
-  // Redirect based on role
-  const role = sessionStorage.getItem('userRole');
-  
-  if (role === 'superadmin') {
-    redirect('/dashboard/super-admin');
-  }
-  if (role === 'commercial') {
-    redirect('/dashboard/commercial');
-  }
-  if (role === 'assistance') {
-    redirect('/dashboard/assistance');
-  }
-  
-  
-  return null; // Temporary fallback
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { ROLE_HOME } from '@/config/navigation';
+import { readSession } from '@/lib/session';
+
+// /dashboard renvoie vers l'accueil du rôle connecté.
+export default function DashboardIndex() {
+  const router = useRouter();
+  useEffect(() => {
+    const session = readSession();
+    router.replace(session ? ROLE_HOME[session.role] : '/login');
+  }, [router]);
+  return null;
 }

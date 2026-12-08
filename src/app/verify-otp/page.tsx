@@ -1,4 +1,7 @@
 'use client';
+import { apiFetch } from '@/lib/api';
+import { ROLE_HOME, isRole } from '@/config/navigation';
+import { saveSession } from '@/lib/session';
 import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 
@@ -22,7 +25,7 @@ export default function VerifyOtp() {
     e.preventDefault();
 
     try {
-      const res = await fetch('http://localhost:3001/api/auth/verify-otp', {
+      const res = await apiFetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, otp }),
@@ -35,22 +38,11 @@ export default function VerifyOtp() {
         return;
       }
 
-      // Save user info
-      sessionStorage.setItem('userRole', data.role);
-      sessionStorage.setItem('userToken', data.token);
-      sessionStorage.removeItem('pendingEmail'); // cleanup
-
-      // Redirect based on role
-      if (data.role === 'superadmin') {
-        router.push('/dashboard/super-admin');
-      } else if (data.role === 'commercial') {
-        router.push('/dashboard/commercial');
-      } else if (data.role === 'assistance') {
-        router.push('/dashboard/assitance');
-      } else {
-        router.push('/');
-      }
-    } catch (err) {
+      saveSession(data);
+      sessionStorage.removeItem('pendingEmail');
+      const role: string | null = data.role ?? null;
+      router.push(isRole(role) ? ROLE_HOME[role] : '/');
+    } catch {
       setError('Network error');
     }
   };

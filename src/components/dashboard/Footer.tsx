@@ -1,77 +1,85 @@
-'use client'
+'use client';
 
-import { useState, useEffect } from 'react'
-import { FaFacebook, FaInstagram, FaTwitter, FaLinkedin, FaPhone, FaEnvelope, FaMapMarkerAlt } from "react-icons/fa"
-import Image from "next/image"
+import { useEffect, useState } from 'react';
+import { FaEnvelope, FaFacebook, FaInstagram, FaLinkedin, FaMapMarkerAlt, FaPhone, FaTwitter } from 'react-icons/fa';
+import { API_URL, apiFetch } from '@/lib/api';
+
+interface Settings {
+  siteName?: string;
+  footerText?: string;
+  contactEmail?: string;
+  phone?: string;
+  address?: string;
+  logoUrl?: string;
+  facebook?: string;
+  instagram?: string;
+  twitter?: string;
+  linkedin?: string;
+}
+
+const SOCIAL = [
+  { key: 'facebook', icon: FaFacebook, label: 'Facebook' },
+  { key: 'instagram', icon: FaInstagram, label: 'Instagram' },
+  { key: 'twitter', icon: FaTwitter, label: 'Twitter' },
+  { key: 'linkedin', icon: FaLinkedin, label: 'LinkedIn' },
+] as const;
 
 export default function Footer() {
-  const [settings, setSettings] = useState<any>(null)
-   const backendUrl = 'http://localhost:3001';
+  const [settings, setSettings] = useState<Settings | null>(null);
+
   useEffect(() => {
-    fetch('http://localhost:3001/api/settings')
-      .then(res => res.json())
-      .then(data => setSettings(data))
-  }, [])
+    apiFetch('/api/settings')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setSettings)
+      .catch(() => setSettings(null));
+  }, []);
 
-  if (!settings) return null // Wait until settings is loaded
-
-  // Now settings is guaranteed not null here
-  const logoSrc = settings.logoUrl
-    ? `${backendUrl}${settings.logoUrl}?t=${Date.now()}` // e.g. http://localhost:3001/uploads/logo_1234.jpg
-    : '/ezza.jpg';
+  if (!settings) return null;
+  const siteName = settings.siteName || 'Ezza Creative';
+  // Chaque logo envoyé a un nom unique (logo_<horodatage>), donc pas besoin de casser le cache.
+  const logoSrc = settings.logoUrl ? `${API_URL}${settings.logoUrl}` : '/ezza.jpg';
 
   return (
-    <footer className="bg-gray-900 text-white pt-8 pb-4 px-6">
-      <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 text-sm">
-
-        {/* Left: Logo & About */}
-        <div className="flex flex-col items-center md:items-start text-center md:text-left space-y-3">
-          <div className="flex items-center gap-2">
-            <img src={logoSrc} alt="Current logo" className="mt-2 h-16" />
-
-            <span className="font-semibold text-lg">{settings.siteName}</span>
+    <footer className="mt-auto border-t border-slate-200 bg-white">
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 text-sm text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- logo servi par l'API, URL variable */}
+          <img src={logoSrc} alt={`${siteName} logo`} className="h-8 w-auto rounded" />
+          <div>
+            <p className="font-medium text-slate-700">{siteName}</p>
+            {settings.footerText && <p className="text-xs">{settings.footerText}</p>}
           </div>
-          <p className="text-gray-400 max-w-xs">
-            {settings.footerText || "Créativité et innovation au service de vos idées."}
-          </p>
         </div>
 
-        {/* Middle: Contact Info */}
-        <div className="flex flex-col items-center space-y-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
           {settings.phone && (
-            <div className="flex items-center gap-2">
-              <FaPhone /> {settings.phone}
-            </div>
+            <span className="inline-flex items-center gap-1.5">
+              <FaPhone aria-hidden /> {settings.phone}
+            </span>
           )}
           {settings.contactEmail && (
-            <div className="flex items-center gap-2">
-              <FaEnvelope />
-              <a href={`mailto:${settings.contactEmail}`} className="hover:underline">{settings.contactEmail}</a>
-            </div>
+            <a href={`mailto:${settings.contactEmail}`} className="inline-flex items-center gap-1.5 hover:text-slate-800">
+              <FaEnvelope aria-hidden /> {settings.contactEmail}
+            </a>
           )}
           {settings.address && (
-            <div className="flex items-center gap-2">
-              <FaMapMarkerAlt /> {settings.address}
-            </div>
+            <span className="inline-flex items-center gap-1.5">
+              <FaMapMarkerAlt aria-hidden /> {settings.address}
+            </span>
           )}
         </div>
 
-        {/* Right: Social Links */}
-        <div className="flex flex-col items-center md:items-end space-y-3">
-          <h3 className="font-semibold">Suivez-nous</h3>
-          <div className="flex gap-4 text-xl">
-            {settings.socialLinks.facebook && <a href={settings.socialLinks.facebook} target="_blank" rel="noopener noreferrer" className="hover:text-blue-400"><FaFacebook /></a>}
-            {settings.socialLinks.instagram && <a href={settings.socialLinks.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-pink-400"><FaInstagram /></a>}
-            {settings.socialLinks.twitter && <a href={settings.socialLinks.twitter} target="_blank" rel="noopener noreferrer" className="hover:text-blue-300"><FaTwitter /></a>}
-            {settings.socialLinks.linkedin && <a href={settings.socialLinks.linkedin} target="_blank" rel="noopener noreferrer" className="hover:text-blue-500"><FaLinkedin /></a>}
-          </div>
+        <div className="flex items-center gap-3 text-base">
+          {SOCIAL.map(({ key, icon: Icon, label }) =>
+            settings[key] ? (
+              <a key={key} href={settings[key]} target="_blank" rel="noopener noreferrer" aria-label={label} className="hover:text-slate-800">
+                <Icon />
+              </a>
+            ) : null
+          )}
+          <span className="text-xs">© {new Date().getFullYear()} {siteName}</span>
         </div>
       </div>
-
-      {/* Bottom Bar */}
-      <div className="border-t border-gray-700 mt-6 pt-3 text-center text-gray-500 text-xs">
-        &copy; {new Date().getFullYear()} {settings.siteName}. Tous droits réservés.
-      </div>
     </footer>
-  )
+  );
 }

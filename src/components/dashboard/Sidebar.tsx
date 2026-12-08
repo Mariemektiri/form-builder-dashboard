@@ -2,97 +2,101 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, useEffect } from 'react';
+import { FiChevronsLeft, FiChevronsRight, FiX } from 'react-icons/fi';
+import { NAV, ROLE_LABEL, activeItem, type Role } from '@/config/navigation';
 
-interface LinkItem {
-  name: string;
-  href: string;
-  icon: string;
+interface SidebarProps {
+  role: Role;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
 }
 
-const superAdminLinks: LinkItem[] = [
-  { name: 'Dashboard', href: '/dashboard/super-admin', icon: '🏠' },
-  { name: 'Users', href: '/dashboard/super-admin/users-management', icon: '👥' },
-  { name: 'filling forms', href: '/dashboard/super-admin/forms', icon: '📝' },
-  { name: 'Commande Clients', href: '/dashboard/super-admin/CommandeClient', icon: '💼' },
-   { name: 'Clients', href: '/dashboard/super-admin/ClientsManagement', icon: '👥' },
-  { name: 'Settings', href: '/dashboard/super-admin/settings', icon: '⚙️' },
-];
-
-const commercialLinks: LinkItem[] = [
-  { name: 'Dashboard', href: '/dashboard/commercial', icon: '🏠' },
-  { name: 'Commande Clients', href: '/dashboard/commercial/commande_client', icon: '💼' },
-  { name: 'Clients', href: '/dashboard/commercial/ClientsManagement', icon: '👥' },
- 
-];
-
-const assistantLinks: LinkItem[] = [
-  { name: 'Dashboard', href: '/dashboard/assitance/forms', icon: '🏠' },
-  { name: 'Manage Clients', href: '/dashboard/assitance/clients', icon: '👥' },
-  { name: 'Settings', href: '/dashboard/assitance/settings', icon: '⚙️' },
-];
-
-export default function Sidebar() {
+function NavLinks({ role, collapsed }: Readonly<{ role: Role; collapsed: boolean }>) {
   const pathname = usePathname();
-  const [role, setRole] = useState<string | null>(null);
-  const [isOpen, setIsOpen] = useState(true); 
-
-  useEffect(() => {
-    setRole(sessionStorage.getItem('userRole'));
-  }, []);
-
-  if (!role) return null;
-
-  let links: LinkItem[] = [];
-  if (role === 'superadmin') links = superAdminLinks;
-  else if (role === 'commercial') links = commercialLinks;
-  else if (role === 'assistance') links = assistantLinks;
-
- 
-  const isActive = (href: string) => pathname.startsWith(href);
+  const active = activeItem(role, pathname);
 
   return (
-    <aside className={`bg-white border-r min-h-screen flex flex-col transition-all duration-300
-      ${isOpen ? 'w-64' : 'w-16'} 
-      shadow-md`}>
-      <div className="flex flex-col h-full">
-        <div className="flex items-center justify-between px-4 py-4 border-b">
-          <h2 className={`font-bold text-lg text-blue-700 ${isOpen ? 'block' : 'hidden'}`}>
-            Menu
-          </h2>
-          <button
-            onClick={() => setIsOpen(!isOpen)}
-            aria-label="Toggle sidebar"
-            className="text-gray-500 hover:text-blue-600 focus:outline-none"
+    <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main">
+      {NAV[role].map((item) => {
+        const isActive = item === active;
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={isActive ? 'page' : undefined}
+            title={collapsed ? item.name : undefined}
+            className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              collapsed ? 'justify-center' : ''
+            } ${isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}
           >
-            {isOpen ? '⬅️' : '➡️'}
+            <Icon size={18} className={`shrink-0 ${isActive ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'}`} />
+            {!collapsed && <span className="truncate">{item.name}</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Brand({ collapsed, role }: Readonly<{ collapsed: boolean; role: Role }>) {
+  return (
+    <div className={`flex h-16 shrink-0 items-center gap-3 border-b border-white/10 ${collapsed ? 'justify-center px-2' : 'px-5'}`}>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-sm font-bold text-white shadow">
+        EZ
+      </span>
+      {!collapsed && (
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-white">Ezza Creative</p>
+          <p className="text-xs text-slate-400">{ROLE_LABEL[role]} workspace</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Sidebar({ role, collapsed, onToggleCollapse, mobileOpen, onCloseMobile }: Readonly<SidebarProps>) {
+  return (
+    <>
+      {/* Bureau */}
+      <aside className={`hidden shrink-0 flex-col bg-slate-900 transition-[width] duration-200 lg:flex ${collapsed ? 'w-[72px]' : 'w-64'}`}>
+        <Brand collapsed={collapsed} role={role} />
+        <NavLinks role={role} collapsed={collapsed} />
+        <div className="border-t border-white/10 p-3">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white ${
+              collapsed ? 'justify-center' : ''
+            }`}
+          >
+            {collapsed ? <FiChevronsRight size={18} /> : <FiChevronsLeft size={18} />}
+            {!collapsed && 'Collapse'}
           </button>
         </div>
+      </aside>
 
-        <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-1">
-          {links.map((item) => (
-            <Link
-              key={item.name}
-              href={item.href}
-              className={`group flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium
-                transition-colors duration-200
-                ${isActive(item.href)
-                  ? 'bg-blue-100 text-blue-600'
-                  : 'text-gray-600 hover:bg-gray-100 hover:text-blue-600'}
-                `}
-              aria-current={isActive(item.href) ? 'page' : undefined}
-              title={isOpen ? undefined : item.name}
+      {/* Mobile : tiroir */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-slate-900/50" onClick={onCloseMobile} />
+          <aside className="relative flex h-full w-72 flex-col bg-slate-900 shadow-2xl">
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close menu"
+              className="absolute right-3 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
             >
-              <span className="text-lg">{item.icon}</span>
-              {isOpen && item.name}
-            </Link>
-          ))}
-        </nav>
-
-        <footer className="p-4 border-t text-xs text-gray-400 text-center">
-          &copy; {new Date().getFullYear()} Ezza_Creative
-        </footer>
-      </div>
-    </aside>
+              <FiX size={18} />
+            </button>
+            <Brand collapsed={false} role={role} />
+            <NavLinks role={role} collapsed={false} />
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

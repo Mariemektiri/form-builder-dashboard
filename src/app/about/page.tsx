@@ -1,39 +1,11 @@
 'use client';
+import Image from 'next/image';
+import PublicNav from '@/components/PublicNav';
 
 export default function About() {
   return (
       <>
-      {/* Navbar */}
-      <nav className="w-full bg-white shadow-md px-6 py-4 flex justify-between items-center">
-        <div className="text-2xl font-bold text-blue-700">Ezza_Creative</div>
-        <div className="space-x-6">
-          <a
-            href="/"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Home
-          </a>
-          <a
-            href="/about"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            About
-          </a>
-          
-          <a
-            href="/contact"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            contact
-          </a>
-          <a
-            href="/login"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Login
-          </a>
-        </div>
-      </nav>
+      <PublicNav />
     <div className="min-h-screen bg-gradient-to-r from-blue-100 via-white to-blue-50 px-7 py-20 flex flex-col items-center">
         
       <h1 className="text-5xl font-extrabold mb-8 text-blue-600 drop-shadow-lg text-center">
@@ -42,7 +14,7 @@ export default function About() {
 
       <p className="max-w-3xl text-gray-700 text-lg mb-10 text-center">
         Ezza_Creative is a powerful and easy-to-use platform designed to help businesses create and manage custom forms effortlessly.
-        Whether you're in retail, events, healthcare, or any other industry, our platform simplifies data collection through a drag-and-drop form builder.
+        Whether you&apos;re in retail, events, healthcare, or any other industry, our platform simplifies data collection through a drag-and-drop form builder.
       </p>
 
       <h2 className="text-3xl font-semibold mb-6 text-blue-700">How It Works</h2>
@@ -67,8 +39,10 @@ export default function About() {
         Together, these roles form a seamless ecosystem, enabling your business to capture valuable data while optimizing teamwork and productivity.
       </p>
 
-      <img
+      <Image
         src="/about-illustration.svg"
+        width={384}
+        height={384}
         alt="Teamwork illustration"
         className="w-96 max-w-full mb-12 animate-bounce"
       />

@@ -1,4 +1,7 @@
 "use client";
+import Image from 'next/image';
+import PublicNav from '@/components/PublicNav';
+import { apiFetch } from '@/lib/api';
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -10,7 +13,7 @@ export default function Home() {
   useEffect(() => {
     const checkSuperadmin = async () => {
       try {
-        const res = await fetch("http://localhost:3001/check-superadmin");
+        const res = await apiFetch("/check-superadmin");
         const data = await res.json();
 
         if (!data.exists) {
@@ -19,7 +22,9 @@ export default function Home() {
           setLoading(false);
         }
       } catch (err) {
+        // API injoignable : on affiche quand même la page d'accueil plutôt qu'un chargement infini.
         console.error("Error checking superadmin:", err);
+        setLoading(false);
       }
     };
 
@@ -38,37 +43,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-r from-blue-100 via-white to-blue-50">
-      {/* Navbar */}
-      <nav className="w-full bg-white shadow-md px-6 py-4 flex justify-between items-center">
-        <div className="text-2xl font-bold text-blue-700">Ezza_Creative</div>
-        <div className="space-x-6">
-          <a
-            href="/"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Home
-          </a>
-          <a
-            href="/about"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            About
-          </a>
-          
-          <a
-            href="/contact"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            contact
-          </a>
-          <a
-            href="/login"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Login
-          </a>
-        </div>
-      </nav>
+      <PublicNav />
 
       {/* Hero Section */}
       <main className="flex flex-col items-center justify-center flex-grow px-7 py-20">
@@ -99,8 +74,10 @@ export default function Home() {
           </li>
         </ul>
 
-        <img
+        <Image
           src="/welcome2.svg"
+          width={320}
+          height={320}
           alt="Welcome illustration"
           className="w-80 max-w-full mb-12 animate-bounce"
         />
@@ -119,7 +96,7 @@ export default function Home() {
       </footer>
 
       {/* Animations */}
-      <style jsx>{`
+      <style>{`
         @keyframes fadeIn {
           0% {
             opacity: 0;

@@ -1,4 +1,8 @@
 'use client';
+import PublicNav from '@/components/PublicNav';
+import { apiFetch } from '@/lib/api';
+import { ROLE_HOME, isRole } from '@/config/navigation';
+import { saveSession } from '@/lib/session';
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -14,7 +18,7 @@ export default function Login() {
     setError('');
 
     try {
-      const res = await fetch('http://localhost:3001/api/auth/login', {
+      const res = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -33,56 +37,17 @@ export default function Login() {
         return;
       }
 
-      sessionStorage.setItem('userRole', data.role);
-      sessionStorage.setItem('userToken', data.token);
-
-      if (data.role === 'superadmin') {
-        router.push('/dashboard/super-admin');
-      } else if (data.role === 'commercial') {
-        router.push('/dashboard/commercial');
-      } else if (data.role === 'assistance') {
-        router.push('/dashboard/assitance');
-      } else {
-        router.push('/');
-      }
-    } catch (err) {
+      saveSession(data);
+      const role: string | null = data.role ?? null;
+      router.push(isRole(role) ? ROLE_HOME[role] : '/');
+    } catch {
       setError('Network error. Please try again.');
     }
   };
 
   return (
     <>
-    {/* Navbar */}
-      <nav className="w-full bg-white shadow-md px-6 py-4 flex justify-between items-center">
-        <div className="text-2xl font-bold text-blue-700">Ezza_Creative</div>
-        <div className="space-x-6">
-          <a
-            href="/"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Home
-          </a>
-          <a
-            href="/about"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            About
-          </a>
-          
-          <a
-            href="/contact"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            contact
-          </a>
-          <a
-            href="/login"
-            className="text-gray-600 hover:text-blue-600 transition"
-          >
-            Login
-          </a>
-        </div>
-      </nav>
+    <PublicNav />
    
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-r from-blue-100 via-white to-blue-50 px-4">
       <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-gray-100">
