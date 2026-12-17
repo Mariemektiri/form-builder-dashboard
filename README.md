@@ -1,8 +1,12 @@
 # Form Builder Dashboard
 
-Application web de création de formulaires dynamiques avec tableau de bord multi-rôles, réalisée en équipe dans le cadre d'un projet académique.
+Application web de création de formulaires dynamiques avec tableau de bord multi-rôles, réalisée pendant mon stage chez EZZA Group (juillet–août 2025), avec quelques contributions d'un collègue.
 
 Un super-administrateur construit des formulaires par glisser-déposer (sections, champs, options, logique conditionnelle), les utilisateurs les remplissent, et les réponses sont consultables et exportables en PDF.
+
+## Après le stage
+
+Le projet a été livré à EZZA Group à la fin du stage. Ce dépôt est ma copie personnelle : en décembre 2026, je l'ai repris pour sécuriser l'API, ajouter Docker Compose, des tests backend et une CI GitHub Actions, et refaire l'export PDF et l'interface.
 
 ## Fonctionnalités
 
@@ -92,6 +96,10 @@ cd backend && npm test
 ```
 
 Le pipeline GitHub Actions exécute les tests backend à chaque push et pull request ; le typage et le lint du frontend sont remontés à titre informatif (quelques erreurs TypeScript restent à corriger).
+
+## Limites connues
+
+- Les codes OTP sont stockés en mémoire : ils sont perdus au redémarrage du serveur et ne fonctionnent pas avec plusieurs instances. Un stockage dans Redis avec expiration réglerait le problème.
 
 ## Structure
 
