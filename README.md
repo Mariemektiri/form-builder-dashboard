@@ -1,109 +1,109 @@
 # Form Builder Dashboard
 
-Application web de création de formulaires dynamiques avec tableau de bord multi-rôles, réalisée pendant mon stage chez EZZA Group (juillet–août 2025), avec quelques contributions d'un collègue.
+Web application for building dynamic forms, with a multi-role dashboard, developed during my internship at EZZA Group (July–August 2025), with some contributions from a colleague.
 
-Un super-administrateur construit des formulaires par glisser-déposer (sections, champs, options, logique conditionnelle), les utilisateurs les remplissent, et les réponses sont consultables et exportables en PDF.
+A super admin builds forms by drag and drop (sections, fields, options, conditional logic), users fill them in, and the responses can be viewed and exported as PDF.
 
-## Après le stage
+## After the internship
 
-Le projet a été livré à EZZA Group à la fin du stage. Ce dépôt est ma copie personnelle : en décembre 2026, je l'ai repris pour sécuriser l'API, ajouter Docker Compose, des tests backend et une CI GitHub Actions, et refaire l'export PDF et l'interface.
+The project was delivered to EZZA Group at the end of the internship. This repository is my personal copy: in 2026, I picked it up again to secure the API, add Docker Compose, backend tests and a GitHub Actions CI, and redesign the PDF export and the interface.
 
-## Fonctionnalités
+## Features
 
-- Éditeur de formulaires (sections, champs, options, champs conditionnels) avec glisser-déposer
-- Authentification en deux étapes : mot de passe puis code OTP envoyé par e-mail, session JWT
-- Gestion des utilisateurs et des rôles (super-admin, etc.)
-- Gestion des clients et des réponses aux formulaires
-- Génération de rapports PDF
-- Tableau de bord analytique : indicateurs clés, soumissions par jour (7/30/90 jours), répartition par statut, formulaires et clients les plus actifs
-- Personnalisation (logo, paramètres) et formulaire de support par e-mail
-- Assistant de première configuration (création du super-admin)
+- Form editor (sections, fields, options, conditional fields) with drag and drop
+- Two-step authentication: password, then an OTP code sent by email, with a JWT session
+- User and role management (super admin, etc.)
+- Client and form response management
+- PDF report generation
+- Analytics dashboard: key metrics, submissions per day (7/30/90 days), breakdown by status, most active forms and clients
+- Customization (logo, settings) and a support form sent by email
+- First-time setup wizard (super admin creation)
 
-## Captures d'écran
+## Screenshots
 
-> Données de démonstration fictives.
+> Fictional demo data.
 
-### Éditeur de formulaires (glisser-déposer)
+### Form editor (drag and drop)
 
-![Éditeur de formulaires](docs/screenshots/form-builder.png)
+![Form editor](docs/screenshots/form-builder.png)
 
-### Tableau de bord analytique
+### Analytics dashboard
 
-![Tableau de bord analytique](docs/screenshots/analytics.png)
+![Analytics dashboard](docs/screenshots/analytics.png)
 
-### Bibliothèque de formulaires et remplissage
+### Form library and filling in a form
 
-| Formulaires (super-admin) | Remplissage pour un client (commercial) |
+| Forms (super admin) | Filling in a form for a client (sales) |
 | --- | --- |
-| ![Bibliothèque de formulaires](docs/screenshots/forms-library.png) | ![Remplissage d'un formulaire](docs/screenshots/fill-form.png) |
+| ![Form library](docs/screenshots/forms-library.png) | ![Filling in a form](docs/screenshots/fill-form.png) |
 
-### Soumissions et revue
+### Submissions and review
 
-| Toutes les soumissions | Détail et changement de statut (assistance) |
+| All submissions | Details and status change (assistance) |
 | --- | --- |
-| ![Liste des soumissions](docs/screenshots/responses.png) | ![Détail d'une soumission](docs/screenshots/response-detail.png) |
+| ![Submission list](docs/screenshots/responses.png) | ![Submission details](docs/screenshots/response-detail.png) |
 
-### Export PDF
+### PDF export
 
-<img src="docs/screenshots/pdf-export.png" alt="Bon de commande exporté en PDF" width="600">
+<img src="docs/screenshots/pdf-export.png" alt="Purchase order exported as PDF" width="600">
 
-### Clients, utilisateurs et connexion
+### Clients, users and login
 
-| Clients | Utilisateurs et rôles |
+| Clients | Users and roles |
 | --- | --- |
-| ![Clients](docs/screenshots/clients.png) | ![Gestion des utilisateurs](docs/screenshots/users.png) |
+| ![Clients](docs/screenshots/clients.png) | ![User management](docs/screenshots/users.png) |
 
-| Connexion (mot de passe puis code OTP) |
+| Login (password, then OTP code) |
 | --- |
-| ![Connexion](docs/screenshots/login.png) |
+| ![Login](docs/screenshots/login.png) |
 
-## Stack technique
+## Tech stack
 
-| Couche | Technologies |
+| Layer | Technologies |
 |---|---|
 | Frontend | Next.js, React, TypeScript, Tailwind CSS, @hello-pangea/dnd, jsPDF, Recharts |
 | Backend | Node.js, Express 5, JWT, bcrypt, Multer, Nodemailer, PDFKit |
-| Base de données | MySQL 8 (10 tables, schéma dans `backend/database/schema.sql`) |
+| Database | MySQL 8 (10 tables, schema in `backend/database/schema.sql`) |
 | DevOps | Docker, Docker Compose, GitHub Actions |
 
-## Démarrage rapide (Docker)
+## Quick start (Docker)
 
 ```bash
-cp backend/.env.example backend/.env   # puis renseigner JWT_SECRET, EMAIL_USER, EMAIL_PASS, DB_PASSWORD
-docker compose up --build              # MySQL + API sur http://localhost:3001
-npm install && npm run dev             # frontend sur http://localhost:3000
+cp backend/.env.example backend/.env   # then fill in JWT_SECRET, EMAIL_USER, EMAIL_PASS, DB_PASSWORD
+docker compose up --build              # MySQL + API on http://localhost:3001
+npm install && npm run dev             # frontend on http://localhost:3000
 ```
 
-## Démarrage manuel
+## Manual setup
 
-1. Créer la base MySQL et importer `backend/database/schema.sql`.
-2. `cd backend && cp .env.example .env`, renseigner les variables, puis `npm install && npm start`.
-3. À la racine : `npm install && npm run dev`.
+1. Create the MySQL database and import `backend/database/schema.sql`.
+2. `cd backend && cp .env.example .env`, fill in the variables, then run `npm install && npm start`.
+3. From the project root: `npm install && npm run dev`.
 
-## Sécurité
+## Security
 
-- Aucun secret dans le dépôt : configuration par variables d'environnement (`backend/.env.example`).
-- Le serveur refuse de démarrer sans `JWT_SECRET`.
-- Toutes les routes `/api/*` exigent un JWT valide (401 sinon), sauf la connexion, la vérification OTP, le formulaire de support et la lecture des paramètres.
-- Contrôle des rôles (403 sinon) : gestion des utilisateurs et création/modification/suppression de formulaires réservées au super-admin ; modification des paramètres réservée au super-admin et à l'assistance.
-- Côté frontend, `src/lib/api.ts` ajoute le token à chaque requête et renvoie vers `/login` quand la session expire. L'URL de l'API se configure avec `NEXT_PUBLIC_API_URL` (voir `.env.example`).
-- Codes OTP générés avec `crypto.randomInt`, stockés hachés (SHA-256), expiration de 5 minutes, usage unique et 5 tentatives maximum.
+- No secrets in the repository: configuration through environment variables (`backend/.env.example`).
+- The server refuses to start without `JWT_SECRET`.
+- All `/api/*` routes require a valid JWT (401 otherwise), except login, OTP verification, the support form and reading the settings.
+- Role checks (403 otherwise): only the super admin can manage users and create, edit or delete forms; only the super admin and assistance roles can change the settings.
+- On the frontend, `src/lib/api.ts` adds the token to every request and redirects to `/login` when the session expires. The API URL is set with `NEXT_PUBLIC_API_URL` (see `.env.example`).
+- OTP codes are generated with `crypto.randomInt`, stored hashed (SHA-256), expire after 5 minutes, can be used only once and allow 5 attempts at most.
 
-## Tests et CI
+## Tests and CI
 
 ```bash
 cd backend && npm test
 ```
 
-Le pipeline GitHub Actions exécute les tests backend à chaque push et pull request ; le typage et le lint du frontend sont remontés à titre informatif (quelques erreurs TypeScript restent à corriger).
+The GitHub Actions pipeline runs the backend tests on every push to `main` and on every pull request; frontend type checking and linting are reported for information only.
 
-## Limites connues
+## Known limitations
 
-- Les codes OTP sont stockés en mémoire : ils sont perdus au redémarrage du serveur et ne fonctionnent pas avec plusieurs instances. Un stockage dans Redis avec expiration réglerait le problème.
+- OTP codes are stored in memory: they are lost when the server restarts and do not work with several server instances. Storing them in Redis with an expiry would fix this.
 
 ## Structure
 
 ```
-backend/   API Express (routes, middleware, config, schéma SQL, tests)
-src/       Application Next.js (pages, composants, hooks)
+backend/   Express API (routes, middleware, config, SQL schema, tests)
+src/       Next.js application (pages, components, hooks)
 ```
